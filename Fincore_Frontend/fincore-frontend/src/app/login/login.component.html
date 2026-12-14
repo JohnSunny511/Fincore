@@ -1,1 +1,71 @@
-<p>login works!</p>
+<div class="auth-wrapper">
+  <div class="auth-card card">
+    <div class="auth-header">
+      <div class="brand-badge">FINCORE DIGITAL BANKING</div>
+      <h1>Sign In</h1>
+      <p>Access your Customer or Administrator portal</p>
+    </div>
+
+    <form #loginForm="ngForm" (ngSubmit)="onLogin(loginForm)" novalidate>
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input
+          type="text"
+          id="username"
+          name="username"
+          [(ngModel)]="logData.username"
+          #username="ngModel"
+          required
+          placeholder="Enter your username"
+        />
+        <small class="field-error" *ngIf="username.invalid && (username.dirty || username.touched)">
+          Username is required.
+        </small>
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input
+          type="password"
+          id="password"
+          name="password"
+          [(ngModel)]="logData.password"
+          #password="ngModel"
+          required
+          placeholder="Enter your password"
+        />
+        <small class="field-error" *ngIf="password.invalid && (password.dirty || password.touched)">
+          Password is required.
+        </small>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-full" [disabled]="isSubmitting">
+          {{ isSubmitting ? 'Signing in...' : 'Login' }}
+        </button>
+      </div>
+    </form>
+
+    <div *ngIf="successMessage" class="alert-success">
+      {{ successMessage }}
+    </div>
+
+    <div *ngIf="loginResponse" class="alert-error">
+      {{ loginResponse }}
+    </div>
+
+    <div *ngIf="storedRole" class="session-box">
+      <h3>Stored Auth Session</h3>
+      <p><strong>Role:</strong> {{ storedRole }}</p>
+      <p><strong>Login ID:</strong> {{ storedLoginId }}</p>
+      <p><strong>Registration ID:</strong> {{ storedRegId }}</p>
+      <p><strong>JWT Token:</strong> Stored in localStorage</p>
+      <button type="button" class="btn btn-secondary" (click)="clearSession()">Clear Session</button>
+    </div>
+
+    <div class="auth-footer">
+      <p>New customer? <a routerLink="/customer-register">Create Customer Account</a></p>
+      <p>Bank administrator? <a routerLink="/admin-register">Register Admin Account</a></p>
+    </div>
+  </div>
+</div>

@@ -1785,3 +1785,74 @@ Endpoint methods for Customer, Account, Transaction, Ledger, and Admin modules w
 1. Decide on CORS handling (backend `Program.cs` CORS vs. Angular `proxy.conf.json`) before live browser testing in Phase 12.
 2. Implement Phase 12 (Customer Registration, Admin Registration, Login UI, validation, JWT storage, and role-based redirection).
 3. Implement Phases 13–19 (Customer Dashboard, Account Management, Transactions, History & Ledger, Admin Dashboard, Admin Management, JWT interceptor, route guards, and end-to-end integration testing).
+
+
+
+---
+
+
+Phase 12 – Authentication Module
+
+**Technology:** Angular 19.2.27 · Standalone Components · FormsModule · RouterModule · HttpClient · JWT · CSS
+
+## 1. Phase Objective
+
+Implement the Authentication Module for the Fincore Digital Banking System, including Customer Registration, Admin Registration, Login, template-driven form validation, API error handling, JWT token and session persistence in `localStorage`, and role-based redirection logic.
+
+## 2. Features Implemented
+
+- **Customer Registration (`CustomerRegisterComponent`)**:
+  - Template-driven form bound with `[(ngModel)]` for `customer_name`, `age`, `email`, `phone`, `address`, `username`, and `password`.
+  - Client-side validation for required fields, minimum lengths, age range (`18`–`120`), email format, and phone pattern.
+  - Displays returned success message with the newly generated `customer_id`, resets the form, and provides navigation to the Login page.
+- **Admin Registration (`AdminRegisterComponent`)**:
+  - Template-driven form bound with `[(ngModel)]` for `admin_name`, `admin_email`, `username`, and `password`.
+  - Client-side validation for required fields, minimum lengths, and email format.
+  - Displays returned success message with the newly generated `admin_id`, resets the form, and provides navigation to the Login page.
+- **Login & JWT Handling (`LoginComponent`)**:
+  - Template-driven login form bound with `[(ngModel)]` for `username` and `password`.
+  - Calls `ApiService.login()` and stores `token`, `login_id`, `reg_id`, and `role` in `localStorage` on successful authentication.
+  - Implements role-based redirection (`Customer` → `/customer-dashboard`, `Admin` → `/admin-dashboard`) once those dashboard routes are registered in Phases 13 and 17, and displays a verified session confirmation box in Phase 12 with a "Clear Session" button.
+  - Handles both plain-string (`401 Unauthorized: "Invalid username or password"`) and JSON error responses from the ASP.NET Core backend.
+
+## 3. Files and Components Modified
+
+- `Fincore_Frontend/fincore-frontend/src/app/customer-register/customer-register.component.ts`
+- `Fincore_Frontend/fincore-frontend/src/app/customer-register/customer-register.component.html`
+- `Fincore_Frontend/fincore-frontend/src/app/customer-register/customer-register.component.css`
+- `Fincore_Frontend/fincore-frontend/src/app/admin-register/admin-register.component.ts`
+- `Fincore_Frontend/fincore-frontend/src/app/admin-register/admin-register.component.html`
+- `Fincore_Frontend/fincore-frontend/src/app/admin-register/admin-register.component.css`
+- `Fincore_Frontend/fincore-frontend/src/app/login/login.component.ts`
+- `Fincore_Frontend/fincore-frontend/src/app/login/login.component.html`
+- `Fincore_Frontend/fincore-frontend/src/app/login/login.component.css`
+
+## 4. APIs Integrated (HTTP Methods and Endpoint URLs)
+
+| Method | Endpoint URL | Service Method | Component |
+|---|---|---|---|
+| POST | `http://localhost:5298/Auth/customerregister` | `registerCustomer(data)` | `CustomerRegisterComponent` |
+| POST | `http://localhost:5298/Auth/adminregister` | `registerAdmin(data)` | `AdminRegisterComponent` |
+| POST | `http://localhost:5298/Auth/login` | `login(data)` | `LoginComponent` |
+
+## 5. Important Implementation Decisions
+
+- **Trainer's Component Pattern**: All three components use standalone `@Component`, `FormsModule`, `CommonModule`, `RouterModule`, `ngOnInit()`, `[(ngModel)]`, `(ngSubmit)`, and `.subscribe({ next, error })` with component-level `successMessage` and `errorMessage`/`loginResponse` properties.
+- **Plain-Text 401 Error Handling**: Inspection of `AuthController.cs` showed `Unauthorized("Invalid username or password")` returns a plain string rather than `{ message: ... }`, so error handlers check `typeof error.error === 'string'` before reading `error.error?.message`.
+- **Safe Role Redirect Before Dashboard Phases**: `LoginComponent` checks `this.router.config` for `'customer-dashboard'` and `'admin-dashboard'` before navigating so Phase 12 testing in the browser does not immediately hit the wildcard redirect back to `/login` before Phases 13 and 17 are built.
+- **Pure CSS Responsive Forms**: Styled each authentication screen with component-scoped CSS (`.auth-wrapper`, `.auth-card`, `.form-grid` with mobile single-column breakpoint) without external UI frameworks.
+
+## 6. Testing Performed and Actual Results
+
+- Executed `npx ng build` inside `Fincore_Frontend/fincore-frontend`.
+- **Result**: Build exited with code `0` (`Application bundle generation complete. [8.414 seconds]`, `main` 286.75 kB, total 323.63 kB raw).
+- Live end-to-end browser testing against the ASP.NET Core backend requires running `ng serve` with backend CORS enabled for `http://localhost:4200`.
+
+## 7. Errors Encountered and Solutions
+
+- No TypeScript or Angular template compilation errors occurred during `ng build`.
+
+## 8. Pending Tasks
+
+1. Test Customer Registration, Admin Registration, and Login live in the browser (`ng serve` at `http://localhost:4200`) against the running ASP.NET Core Web API (`http://localhost:5298`) after enabling CORS in `Program.cs`.
+2. Proceed to **Phase 13 – Customer Dashboard and Profile** (`GET /customer/getcustomer/{id}`).

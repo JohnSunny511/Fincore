@@ -1,1 +1,159 @@
-<p>customer-register works!</p>
+<div class="auth-wrapper">
+  <div class="auth-card card">
+    <div class="auth-header">
+      <div class="brand-badge">FINCORE BANK</div>
+      <h1>Customer Registration</h1>
+      <p>Create your digital banking customer profile</p>
+    </div>
+
+    <form #registerForm="ngForm" (ngSubmit)="onRegister(registerForm)" novalidate>
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="customer_name">Full Name</label>
+          <input
+            type="text"
+            id="customer_name"
+            name="customer_name"
+            [(ngModel)]="customerData.customer_name"
+            #customerName="ngModel"
+            required
+            minlength="2"
+            placeholder="Enter full name"
+          />
+          <small class="field-error" *ngIf="customerName.invalid && (customerName.dirty || customerName.touched)">
+            Full name is required (minimum 2 characters).
+          </small>
+        </div>
+
+        <div class="form-group">
+          <label for="age">Age</label>
+          <input
+            type="number"
+            id="age"
+            name="age"
+            [(ngModel)]="customerData.age"
+            #age="ngModel"
+            required
+            min="18"
+            max="120"
+            placeholder="Enter age (18+)"
+          />
+          <small class="field-error" *ngIf="age.invalid && (age.dirty || age.touched)">
+            Age must be between 18 and 120.
+          </small>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            [(ngModel)]="customerData.email"
+            #email="ngModel"
+            required
+            email
+            placeholder="Enter email address"
+          />
+          <small class="field-error" *ngIf="email.invalid && (email.dirty || email.touched)">
+            Please enter a valid email address.
+          </small>
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Phone Number</label>
+          <input
+            type="tel"
+            id="phone"
+            name="phone"
+            [(ngModel)]="customerData.phone"
+            #phone="ngModel"
+            required
+            pattern="^[0-9+\-\s]{10,15}$"
+            placeholder="Enter phone number"
+          />
+          <small class="field-error" *ngIf="phone.invalid && (phone.dirty || phone.touched)">
+            Enter a valid phone number (10-15 digits).
+          </small>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="address">Residential Address</label>
+        <textarea
+          id="address"
+          name="address"
+          rows="2"
+          [(ngModel)]="customerData.address"
+          #address="ngModel"
+          required
+          minlength="5"
+          placeholder="Enter full address"
+        ></textarea>
+        <small class="field-error" *ngIf="address.invalid && (address.dirty || address.touched)">
+          Address is required (minimum 5 characters).
+        </small>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input
+            type="text"
+            id="username"
+            name="username"
+            [(ngModel)]="customerData.username"
+            #username="ngModel"
+            required
+            minlength="3"
+            placeholder="Choose a username"
+          />
+          <small class="field-error" *ngIf="username.invalid && (username.dirty || username.touched)">
+            Username must be at least 3 characters.
+          </small>
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            [(ngModel)]="customerData.password"
+            #password="ngModel"
+            required
+            minlength="4"
+            placeholder="Choose a password"
+          />
+          <small class="field-error" *ngIf="password.invalid && (password.dirty || password.touched)">
+            Password must be at least 4 characters.
+          </small>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-full" [disabled]="isSubmitting">
+          {{ isSubmitting ? 'Registering...' : 'Register Customer' }}
+        </button>
+      </div>
+    </form>
+
+    <div *ngIf="successMessage" class="alert-success">
+      {{ successMessage }}
+      <div class="inline-action">
+        <button type="button" class="btn btn-secondary" (click)="goToLogin()">Proceed to Login</button>
+      </div>
+    </div>
+
+    <div *ngIf="errorMessage" class="alert-error">
+      {{ errorMessage }}
+    </div>
+
+    <div class="auth-footer">
+      <p>Already have an account? <a routerLink="/login">Sign in here</a></p>
+      <p>Administrator? <a routerLink="/admin-register">Register as Admin</a></p>
+    </div>
+  </div>
+</div>
