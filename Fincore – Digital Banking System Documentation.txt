@@ -704,3 +704,1084 @@ All six administrator APIs were tested successfully using Swagger.
 
 ## Outcome
 Completed the administrator API module. JWT authentication and role-based authorization will be implemented in the next phase to protect administrator endpoints and customer resources.
+
+
+
+-----------------------------------------------------------------------------------
+
+
+
+
+Phase 9: JWT Authentication and Authorization
+
+
+
+1. Objective
+
+Implemented JWT (JSON Web Token) authentication and role-based authorization to secure the Fincore Banking Web API.
+
+The main objectives were:
+
+Generate JWT tokens after successful login.
+
+Identify users using their unique login ID.
+
+Differentiate Customer and Admin roles.
+
+Protect APIs from unauthorized access.
+
+Restrict customers to accessing only their own financial records.
+
+Secure account, transaction and ledger operations.
+
+2. JWT Configuration
+
+2.1 Packages
+
+Installed the following NuGet package:
+
+Microsoft.AspNetCore.Authentication.JwtBearer
+
+This package enables ASP.NET Core to receive and validate JWT tokens sent through API requests.
+
+2.2 appsettings.json
+
+Added a JWT configuration section containing:
+
+ValidAudience – Identifies the intended recipient of the token.
+
+ValidIssuer – Identifies the application that issues the token.
+
+Secret – Secret key used to sign and validate the token.
+
+TokenValidityInMinutes – Defines how long the token remains valid.
+
+The issuer and audience were configured using the application's local API address.
+
+2.3 Program.cs
+
+Configured JWT authentication using AddAuthentication() and AddJwtBearer().
+
+Token validation includes:
+
+ValidateIssuer – Checks the token issuer.
+
+ValidateAudience – Checks the intended audience.
+
+ValidateLifetime – Checks whether the token has expired.
+
+ValidateIssuerSigningKey – Verifies the token signature.
+
+ClockSkew – Set to zero to avoid additional expiry tolerance.
+
+Added AddAuthorization() to enable authorization checks.
+
+Configured Swagger with a Bearer authorization scheme, allowing JWT tokens to be entered through the Swagger Authorize button.
+
+Added the authentication middleware before authorization:
+
+app.UseAuthentication()
+
+app.UseAuthorization()
+
+Authentication identifies the user from the token, while authorization checks whether the user has permission to access the requested API.
+
+3. Login and JWT Generation
+
+3.1 Database Changes
+
+Updated the existing sp_Login stored procedure to return:
+
+login_id
+
+reg_id
+
+role
+
+The login_id is the unique primary key of the Login table.
+
+3.2 Loginclss.cs
+
+Added the login_id property to the existing Login model to receive the unique login record ID from the database.
+
+3.3 AuthDBclss.cs
+
+Updated the existing LoginDB() method to retrieve and map login_id, reg_id and role from the stored procedure result.
+
+3.4 TokenResponseDTO.cs
+
+Created a DTO to return the generated token and basic user information without exposing the password.
+
+Properties:
+
+token
+
+login_id
+
+reg_id
+
+role
+
+3.5 AuthController.cs
+
+Updated the existing login endpoint to generate a JWT after successful credential validation.
+
+Added IConfiguration through constructor dependency injection:
+
+private readonly IConfiguration _configuration;
+
+public AuthController(IConfiguration configuration)
+{
+    _configuration = configuration;
+}
+
+Purpose of IConfiguration:
+
+IConfiguration provides access to application configuration values, including the JWT settings stored in appsettings.json.
+
+For example:
+
+_configuration["JWT:Secret"]
+_configuration["JWT:ValidIssuer"]
+_configuration["JWT:ValidAudience"]
+
+This avoids hardcoding the JWT secret and other configuration values directly inside the controller.
+
+The controller uses a CreateToken() method to generate a signed JWT using the configured secret key, issuer, audience and expiry time.
+
+3.6 JWT Claims
+
+The generated JWT contains three important claims:
+
+Claim
+
+Purpose
+
+ClaimTypes.NameIdentifier
+
+Stores the unique login_id
+
+ClaimTypes.Role
+
+Stores the user's role (Customer/Admin)
+
+reg_id
+
+Stores the corresponding Customer or Admin profile ID
+
+jti
+
+Stores a unique identifier for the token
+
+Why both login_id and reg_id?
+
+The Login table contains a unique login_id, while reg_id refers to the corresponding Customer or Admin profile.
+
+For example, a Customer and Admin can both have reg_id = 1 because they belong to separate profile tables. However, their login_id values are different.
+
+Therefore:
+
+login_id uniquely identifies the authenticated login account.
+
+role identifies whether the user is a Customer or Admin.
+
+reg_id identifies the corresponding profile.
+
+The role is already available in the validated JWT, so there is no need to query the Login table for the role on every API request.
+
+4. Role-Based Authorization
+
+Used the [Authorize] attribute to restrict access to APIs based on the role stored in the JWT.
+
+AdminController.cs
+
+Added:
+
+[Authorize(Roles = "Admin")]
+
+This protects all administrator endpoints and allows only authenticated Admin users to access them.
+
+CustomerController.cs
+
+Added:
+
+[Authorize(Roles = "Customer")]
+
+This restricts customer profile access to authenticated Customer users.
+
+Also implemented a profile ownership check to prevent customers from viewing other customers' details.
+
+5. Customer Account Ownership
+
+Role-based authorization alone does not prevent one customer from accessing another customer's accounts.
+
+For example, a Customer could change an account ID in the URL and attempt to retrieve someone else's account.
+
+To prevent this, ownership checks were implemented using the reg_id claim from the JWT.
+
+5.1 Account Ownership Stored Procedure
+
+Created sp_CheckAccountOwnership.
+
+It checks whether the requested account belongs to the specified customer by comparing:
+
+Account.account_id
+
+Account.customer_id
+
+5.2 AccountDBclss.cs
+
+Added IsAccountOwnedByCustomerDB() to execute the ownership-checking stored procedure.
+
+The method returns true if the account belongs to the customer and false otherwise.
+
+5.3 GetCustomerId() Helper Method
+
+Added the following helper method to the relevant controllers:
+
+private int GetCustomerId()
+{
+    return Convert.ToInt32(User.FindFirst("reg_id")?.Value);
+}
+
+How it works:
+
+User represents the currently authenticated user.
+
+FindFirst("reg_id") retrieves the reg_id claim from the validated JWT.
+
+?.Value retrieves the claim value safely if the claim exists.
+
+Convert.ToInt32() converts the value into an integer.
+
+This method avoids repeatedly retrieving and converting the customer ID in every API method.
+
+Most importantly, the customer ID comes from the validated token rather than trusting an ID supplied by the client.
+
+6. AccountsController.cs Changes
+
+Implemented customer ownership checks for the following operations:
+
+Create account – Uses the authenticated customer's reg_id instead of accepting a customer ID from the request.
+
+Get customer accounts – Allows customers to retrieve only their own accounts.
+
+Get account details – Checks account ownership before retrieving details.
+
+Get account balance – Checks ownership before returning the balance.
+
+The account status update operation remains in AdminController because changing account status is an administrative responsibility.
+
+This separation avoids duplicate endpoints and keeps customer account operations separate from administrator management operations.
+
+7. TransactionsController.cs Changes
+
+Added role authorization and account ownership checks to financial operations.
+
+Operation
+
+Authorization and ownership check
+
+Deposit
+
+Customer must own the receiving account
+
+Withdrawal
+
+Customer must own the source account
+
+Transfer
+
+Customer must own the source account
+
+Account transaction history
+
+Customer must own the requested account
+
+Transaction details
+
+Transaction must involve an account owned by the customer
+
+For transfers, only the source account needs to belong to the customer. The destination account can belong to another customer because transferring money to another account is a valid banking operation.
+
+Transaction Ownership Stored Procedure
+
+Created sp_CheckTransactionOwnership.
+
+It checks whether the requested transaction involves an account belonging to the authenticated customer.
+
+TransactionDBclss.cs
+
+Added IsTransactionOwnedByCustomerDB() to execute the transaction ownership stored procedure.
+
+8. LedgerController.cs Changes
+
+Added Customer role authorization and ownership checks to both ledger endpoints.
+
+Get account ledger – Checks whether the account belongs to the authenticated customer.
+
+Get transaction ledger – Checks whether the transaction involves an account belonging to the authenticated customer.
+
+Reused the existing ownership-checking methods from AccountDBclss and TransactionDBclss.
+
+9. Authorization and API Testing
+
+Tested the protected APIs using Swagger.
+
+Authentication Testing
+
+Successful Customer login – Generated a JWT containing the Customer role.
+
+Successful Admin login – Generated a JWT containing the Admin role.
+
+Invalid login credentials – Returned 401 Unauthorized.
+
+Invalid JWT – Returned 401 Unauthorized.
+
+Expired or invalid tokens – Rejected by JWT validation.
+
+Role Authorization Testing
+
+Admin token accessing Admin APIs – Allowed.
+
+Customer token accessing Admin APIs – Returned 403 Forbidden.
+
+Customer token accessing Customer APIs – Allowed.
+
+Ownership Testing
+
+Customer accessing their own profile and accounts – Allowed.
+
+Customer accessing another customer's profile or accounts – Returned 403 Forbidden.
+
+Customer depositing or withdrawing from their own account – Allowed.
+
+Customer attempting to operate on another customer's account – Rejected.
+
+Customer transferring money from their own account to another customer's account – Allowed.
+
+Customer accessing another customer's transaction history or ledger – Rejected.
+
+10. Important HTTP Status Codes
+
+Status code
+
+Meaning
+
+200 OK
+
+Request completed successfully
+
+401 Unauthorized
+
+Missing, invalid or expired authentication token
+
+403 Forbidden
+
+Authenticated user does not have permission to access the resource
+
+404 Not Found
+
+Requested resource does not exist
+
+11. Outcome
+
+Successfully implemented JWT authentication, role-based authorization and customer ownership checks throughout the Fincore Banking Web API.
+
+The application now distinguishes Customer and Admin users, protects administrative operations and prevents customers from accessing other customers' financial records.
+
+JWT authentication provides a foundation for securing the banking application. Password hashing, secure secret management and additional production security measures remain important future improvements.
+
+
+
+
+----------------------------------------------------------------------------------
+
+
+
+
+Phase 10: Banking Lifecycle, ACID Properties, Concurrency and Audit Logging
+
+## 1. Introduction
+
+After completing Phase 9 (JWT Authentication and Authorization), Phase 10 focused on improving the reliability and consistency of the Fincore banking application.
+
+The main objective was to understand and test how a banking application behaves when multiple transactions are performed, when an operation fails, and when different users access the same account.
+
+The following areas were covered:
+
+1. Baseline database verification
+2. Transaction rollback and atomicity testing
+3. Concurrent fund transfer testing
+4. Concurrent withdrawal testing
+5. Account balance and ledger reconciliation
+6. Audit logging
+7. Final banking lifecycle testing
+
+This phase involved changes to existing SQL stored procedures, C# database classes, controllers, and performance-testing scripts.
+
+---
+
+## 2. Baseline Database Verification
+
+Before starting the tests, the existing database records were checked to establish a baseline.
+
+The following account balances were recorded:
+
+| Account ID | Customer ID | Initial Balance |
+|---:|---:|---:|
+| 1 | 1 | ₹500 |
+| 2 | 1 | ₹750 |
+| 3 | 1 | ₹250 |
+| 4 | 6 | ₹14,500 |
+
+The existing number of records was also checked:
+
+- Transactions: 15
+- Ledger: 18
+
+This baseline helped compare database values before and after the testing activities.
+
+---
+
+## 3. Transaction Rollback and Atomicity Testing
+
+### Objective
+
+To verify that a failed banking operation does not partially update the database.
+
+### Test performed
+
+An attempt was made to withdraw ₹1,00,000 from account 4, which had insufficient balance.
+
+The stored procedure rejected the operation and raised SQL error `50002`.
+
+Initially, the API returned HTTP 500. Error handling was then added to the controller to return a more appropriate HTTP response.
+
+The expected business failure was mapped to:
+
+- HTTP 409 – Conflict
+
+### SQL transaction handling
+
+The existing financial stored procedures use:
+
+```sql
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    -- Banking operations
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+
+    THROW;
+END CATCH
+```
+
+### Result
+
+The failed withdrawal did not change the account balance or insert any transaction or ledger records.
+
+This verified the rollback behaviour.
+
+**Concept demonstrated: Atomicity**
+
+Atomicity means that all operations within a transaction succeed together or fail together.
+
+---
+
+## 4. Concurrent Fund Transfer Testing
+
+### Why concurrency testing is necessary
+
+A customer may not intentionally submit two withdrawals at exactly the same time, but banking applications must handle overlapping requests.
+
+Concurrency can happen in several real-world situations:
+
+**Scenario 1 – Same customer using multiple devices**
+
+A customer may request a withdrawal through mobile banking and almost simultaneously submit another request through internet banking.
+
+**Scenario 2 – Multiple banking channels**
+
+The same account may receive requests from:
+
+- ATMs
+- Mobile banking
+- Internet banking
+- UPI payments
+- Debit card transactions
+
+**Scenario 3 – Multiple customers**
+
+Two customers may transfer money to the same receiving account at nearly the same time.
+
+In all these situations, multiple requests can access and update shared account data simultaneously.
+
+### What can go wrong without concurrency control?
+
+Suppose an account has ₹14,500.
+
+Two withdrawal requests of ₹10,000 arrive almost simultaneously.
+
+Without proper concurrency handling, both requests could read the original balance and incorrectly assume sufficient funds are available.
+
+This is known as a **race condition**.
+
+### How Fincore handles transfers
+
+The `sp_Transfer` procedure uses SQL Server locking:
+
+```sql
+WITH (UPDLOCK, HOLDLOCK)
+```
+
+These locking hints help coordinate concurrent access to the source and destination account rows while the transaction is running.
+
+The transfer operation:
+
+1. Validates the transfer amount.
+2. Checks that source and destination accounts are different.
+3. Locks and checks both accounts.
+4. Deducts money from the source account.
+5. Credits the destination account.
+6. Inserts the transaction record.
+7. Inserts debit and credit ledger records.
+8. Commits the transaction.
+
+If an error occurs, the entire operation is rolled back.
+
+### k6 testing
+
+A k6 script named `transfer-concurrency.js` was used.
+
+Test configuration:
+
+- Virtual users: 10
+- Iterations: 1 per virtual user
+- Transfer amount: ₹10,000
+- Source account: 4
+- Destination account: 3
+
+### Results
+
+| Metric | Result |
+|---|---:|
+| Total requests | 10 |
+| Successful transfers | 1 |
+| Rejected transfers | 9 |
+| Custom checks passed | 10 |
+| Custom checks failed | 0 |
+| Average response time | Approximately 41.23 ms |
+
+Only one transfer succeeded. The other nine were rejected because the source account no longer had sufficient funds.
+
+HTTP failure percentage was 90% because k6 treats HTTP 409 responses as non-2xx responses. These were expected business rejections, not unexpected application errors.
+
+**Result: Concurrent transfer handling passed.**
+
+---
+
+## 5. Concurrent Withdrawal Testing
+
+### Objective
+
+To verify that multiple simultaneous withdrawal requests cannot cause an account to spend more money than its available balance.
+
+### SQL implementation
+
+The `sp_Withdraw` procedure uses a conditional update:
+
+```sql
+UPDATE Account
+SET balance = balance - @amount
+WHERE account_id = @account_id
+  AND account_status = 'Active'
+  AND balance >= @amount;
+```
+
+It then checks:
+
+```sql
+IF @@ROWCOUNT = 0
+BEGIN
+    THROW 50002,
+    'Account not found, inactive, or insufficient balance.', 1;
+END;
+```
+
+SQL Server coordinates concurrent updates using locks. When one request updates the account, a competing update must wait for the relevant lock to be released. It then evaluates the condition against the updated balance.
+
+### Example
+
+Initial balance: ₹14,500
+
+Two requests attempt to withdraw ₹10,000.
+
+| Request | Result |
+|---|---|
+| Request A | Successful |
+| Request B | Rejected |
+
+After Request A, the balance becomes ₹4,500. Request B then finds that the available balance is insufficient.
+
+### k6 testing
+
+Test configuration:
+
+- Virtual users: 10
+- Withdrawal amount: ₹3,000
+- Account ID: 4
+
+### Results
+
+| Metric | Result |
+|---|---:|
+| Total requests | 10 |
+| Successful withdrawals | 1 |
+| Rejected withdrawals | 9 |
+| Custom checks passed | 10 |
+| Custom checks failed | 0 |
+| Average response time | Approximately 48.56 ms |
+
+### Database verification
+
+The account balance became ₹1,500.
+
+Only one successful withdrawal record was inserted:
+
+- Transaction ID: 1018
+- Account ID: 4
+- Transaction type: Withdrawal
+- Amount: ₹3,000
+- Status: Completed
+
+Only one corresponding debit ledger entry was inserted.
+
+**Result: Concurrent withdrawal handling passed.**
+
+---
+
+## 6. Account Balance and Ledger Reconciliation
+
+### Objective
+
+To verify that the balance maintained in the Account table matches the balance calculated from the Ledger table.
+
+In banking applications, the ledger maintains the credit and debit entries associated with financial transactions.
+
+The expected balance is:
+
+**Ledger Balance = Total Credits − Total Debits**
+
+### SQL verification
+
+A query was executed to calculate the ledger balance for each account and compare it with the actual account balance.
+
+```sql
+SELECT
+    A.account_id,
+    A.balance AS AccountBalance,
+    ISNULL(
+        SUM(
+            CASE
+                WHEN L.entry_type = 'Credit'
+                    THEN L.amount
+                WHEN L.entry_type = 'Debit'
+                    THEN -L.amount
+                ELSE 0
+            END
+        ), 0
+    ) AS LedgerBalance,
+    A.balance - ISNULL(
+        SUM(
+            CASE
+                WHEN L.entry_type = 'Credit'
+                    THEN L.amount
+                WHEN L.entry_type = 'Debit'
+                    THEN -L.amount
+                ELSE 0
+            END
+        ), 0
+    ) AS Difference
+FROM Account A
+LEFT JOIN Ledger L
+    ON A.account_id = L.account_id
+GROUP BY A.account_id, A.balance
+ORDER BY A.account_id;
+```
+
+### Results
+
+| Account ID | Account Balance | Ledger Balance | Difference |
+|---:|---:|---:|---:|
+| 1 | ₹500 | ₹500 | ₹0 |
+| 2 | ₹750 | ₹750 | ₹0 |
+| 3 | ₹30,250 | ₹30,250 | ₹0 |
+| 4 | ₹1,500 | ₹1,500 | ₹0 |
+
+Additional checks were performed:
+
+- Every completed deposit and withdrawal had one ledger entry.
+- Every completed transfer had two ledger entries: one debit and one credit.
+- A query using `HAVING` to identify transactions with incorrect ledger entry counts returned no rows.
+
+**Result: Account and ledger reconciliation passed.**
+
+---
+
+## 7. Audit Logging Implementation
+
+### Objective
+
+To maintain a record of important activities performed by authenticated users.
+
+Audit logging helps identify who performed an operation, what action was performed, which account was affected, and when it happened.
+
+The following operations were included:
+
+1. Deposit
+2. Withdrawal
+3. Transfer
+4. Admin account-status update
+
+### Existing AuditLog table
+
+The AuditLog table was created during Phase 1.
+
+| Column | Purpose |
+|---|---|
+| audit_id | Unique audit record ID |
+| user_id | Login ID of the user |
+| role | Customer or Admin |
+| action | Operation performed |
+| description | Details of the operation |
+| created_date | Date and time |
+
+### Why use login_id?
+
+In Fincore, Customer and Admin profiles have separate IDs, but their login records are identified through the Login table.
+
+The `login_id` uniquely identifies the authenticated login record.
+
+Therefore, the AuditLog table stores `login_id` in its `user_id` column.
+
+### New stored procedure: sp_InsertAuditLog
+
+A separate stored procedure was created to insert audit records.
+
+It accepts:
+
+- `@user_id`
+- `@role`
+- `@action`
+- `@description`
+
+It inserts these values into the AuditLog table.
+
+### Changes to financial stored procedures
+
+The following procedures were modified:
+
+- `sp_Deposit`
+- `sp_Withdraw`
+- `sp_Transfer`
+
+Two new parameters were added to each:
+
+```sql
+@user_id INT,
+@role NVARCHAR(20)
+```
+
+After inserting the transaction and ledger records, each procedure calls:
+
+```sql
+EXEC dbo.sp_InsertAuditLog
+    @user_id = @user_id,
+    @role = @role,
+    @action = 'Deposit',
+    @description = @audit_description;
+```
+
+The action and description are adjusted for withdrawals and transfers.
+
+The audit procedure is called before `COMMIT TRANSACTION`.
+
+### Why insert audit records inside the same transaction?
+
+This is called transactional audit logging.
+
+For example, a deposit involves:
+
+1. Updating the account balance.
+2. Inserting a transaction record.
+3. Inserting a ledger record.
+4. Inserting an audit record.
+
+All four operations are part of the same SQL transaction.
+
+If the audit insertion fails, the financial operation also rolls back.
+
+Similarly, if the financial operation fails before the audit insertion, no audit record is created.
+
+This prevents financial operations and their audit records from becoming inconsistent.
+
+The `sp_InsertAuditLog` procedure does not start or commit a separate transaction. It participates in the transaction of the calling stored procedure.
+
+### Changes to sp_UpdateAccountStatus
+
+The original procedure only updated the account status.
+
+It was modified to:
+
+1. Accept `@user_id` and `@role`.
+2. Start a SQL transaction.
+3. Update the account status.
+4. Check whether the account exists.
+5. Insert an audit record.
+6. Commit the transaction.
+
+If the account does not exist, it returns `0`. If the update succeeds, it returns `1`.
+
+### C# changes
+
+**TransactionDBclss.cs**
+
+The following methods were modified:
+
+```csharp
+DepositDB(Transactionclss obj, int user_id, string role)
+
+WithdrawDB(Transactionclss obj, int user_id, string role)
+
+TransferDB(Transactionclss obj, int user_id, string role)
+```
+
+The methods pass `user_id` and `role` to their respective stored procedures using `SqlCommand` parameters.
+
+The existing `ExecuteScalar()` calls continue to retrieve the generated transaction IDs.
+
+**AccountDBclss.cs**
+
+The account-status method was modified to accept the user ID and role:
+
+```csharp
+UpdateAccountStatusDB(
+    int account_id,
+    string account_status,
+    int user_id,
+    string role
+)
+```
+
+It uses `ExecuteScalar()` to retrieve the success result returned by the stored procedure.
+
+**TransactionsController.cs and AdminController.cs**
+
+Two helper methods are used:
+
+```csharp
+private int GetLoginId()
+{
+    return Convert.ToInt32(
+        User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+    );
+}
+```
+
+```csharp
+private string GetUserRole()
+{
+    return User.FindFirst(ClaimTypes.Role)?.Value ?? "";
+}
+```
+
+These methods read the login ID and role from the authenticated JWT claims.
+
+The controller passes these values to the DB classes. The client does not provide the audit user ID or role.
+
+### Audit logging test results
+
+The following operations were performed through Swagger:
+
+| Audit ID | User ID | Role | Action | Description |
+|---:|---:|---|---|---|
+| 1 | 11 | Customer | Deposit | Deposited ₹250 into account 4 |
+| 2 | 11 | Customer | Withdrawal | Withdrew ₹200 from account 4 |
+| 3 | 11 | Customer | Transfer | Transferred ₹50 from account 4 to account 3 |
+| 4 | 2 | Admin | Update Account Status | Changed account 4 status to Blocked |
+| 5 | 2 | Admin | Update Account Status | Changed account 4 status to Active |
+
+The audit records contained the correct login IDs, roles, actions, descriptions, and timestamps.
+
+### Failed withdrawal and audit rollback test
+
+An additional test was performed by attempting to withdraw ₹20,00,000 from account 4.
+
+The API returned:
+
+```json
+{
+    "message": "Withdrawal failed. Account may be inactive or have insufficient balance."
+}
+```
+
+HTTP status: `409 Conflict`
+
+No new audit record was created.
+
+This was the expected result because the stored procedure rejected the withdrawal and rolled back the transaction before reaching the audit insertion.
+
+This verified that failed financial operations do not leave successful-operation audit records behind.
+
+**Result: Audit logging and rollback behaviour verified.**
+
+---
+
+## 8. Important Concepts Learned During Phase 10
+
+### ACID properties
+
+The financial stored procedures demonstrate the main ACID properties:
+
+| Property | Meaning | Fincore implementation |
+|---|---|---|
+| Atomicity | All operations succeed or fail together | `BEGIN TRANSACTION`, `COMMIT`, `ROLLBACK` |
+| Consistency | Data remains valid after a transaction | Balance checks and ledger reconciliation |
+| Isolation | Concurrent transactions are coordinated | SQL Server locking and conditional updates |
+| Durability | Committed changes are retained | SQL Server transaction commits |
+
+### Race condition
+
+A race condition occurs when multiple operations access or modify shared data at nearly the same time, and the result depends on their execution timing.
+
+In banking, this could result in incorrect balances if concurrent updates are not handled properly.
+
+Fincore uses SQL Server conditional updates, transactions, and locking to protect important banking operations.
+
+### Interview answer: Why did you implement concurrency handling?
+
+"In a banking application, multiple transactions can access the same account simultaneously through different channels such as ATMs, mobile banking, and UPI. Without concurrency control, race conditions can occur and may cause incorrect withdrawals or balance updates. In my Fincore project, I used conditional SQL updates and database transactions to ensure that only valid withdrawals are processed. I also tested simultaneous withdrawal and transfer requests using k6 to verify that account balances remain consistent."
+
+### Interview answer: Why did you implement audit logging?
+
+"I implemented audit logging using a separate stored procedure called from the main banking stored procedures. I placed the audit insertion inside the existing SQL transaction so the financial operation and its audit record are committed together. If an operation fails, both are rolled back. I also capture the authenticated user's login ID and role from JWT claims."
+
+---
+
+## 9. Summary of Phase 10 Changes
+
+| Component | Changes |
+|---|---|
+| `sp_Deposit` | Added audit parameters and audit insertion |
+| `sp_Withdraw` | Added audit parameters and audit insertion |
+| `sp_Transfer` | Added audit parameters and audit insertion |
+| `sp_UpdateAccountStatus` | Added transaction handling and audit insertion |
+| `sp_InsertAuditLog` | Created audit insertion procedure |
+| `TransactionDBclss.cs` | Updated deposit, withdrawal, and transfer methods |
+| `AccountDBclss.cs` | Updated account-status DB method |
+| `TransactionsController.cs` | Added login ID and role retrieval from JWT |
+| `AdminController.cs` | Added login ID and role retrieval for admin activity |
+| k6 scripts | Tested concurrent transfers and withdrawals |
+| SQL verification | Tested rollback, ledger reconciliation, and audit records |
+
+## 10. Phase 10 Conclusion
+
+Phase 10 focused on improving the reliability of the Fincore banking application beyond basic CRUD operations.
+
+The work demonstrated:
+
+- SQL transaction handling and rollback.
+- Atomic financial operations.
+- Concurrent withdrawal and transfer handling.
+- SQL Server locking.
+- k6-based concurrency testing.
+- Account and ledger reconciliation.
+- Transactional audit logging.
+- JWT-based identification of users performing operations.
+
+The concurrent tests showed that only valid transactions were completed. Ledger reconciliation showed zero differences between account balances and calculated ledger balances. Audit records were successfully created for customer and admin operations, while a failed withdrawal correctly left no audit record.
+
+**Phase 10 Step 6 – Audit Logging: Implementation and verification completed.**
+
+
+
+---
+
+
+Phase 11 – Angular Project Setup and API Configuration
+
+**Technology:** Angular 19.2.27 · Standalone Components · TypeScript · HttpClient · CSS · ASP.NET Core Web API (.NET 8)
+
+## 1. Phase Objective
+
+Set up and verify the Angular 19 frontend workspace for the Fincore Digital Banking System, configure standalone routing and `HttpClient`, complete the shared `api.service.ts` with backend-verified TypeScript interfaces, establish base global CSS styling and folder structure, and verify the frontend build without modifying the ASP.NET Core Web API backend.
+
+## 2. Features Implemented
+
+- Verified the existing Angular 19.2.27 standalone configuration (`provideRouter(routes)`, `provideHttpClient()`, and `<router-outlet></router-outlet>`).
+- Inspected all existing ASP.NET Core Web API controllers, DTOs, and models (`AuthController`, `CustomerController`, `AccountsController`, `TransactionsController`, `LedgerController`, `AdminController`, and `Program.cs`) to confirm exact route paths and JSON payload structures.
+- Completed `src/app/api.service.ts` with typed TypeScript interfaces for all backend request and response models alongside the Authentication API methods and `apiUrl = 'http://localhost:5298'`.
+- Configured initial routes in `src/app/app.routes.ts` for `login`, `customer-register`, and `admin-register`, with default and wildcard redirects to `login`.
+- Added pure CSS global theme variables and reusable layout, card, button, form, table, and alert styles in `src/styles.css`.
+- Updated the browser page title in `src/index.html`.
+
+## 3. Files and Components Used
+
+- `src/app/api.service.ts` – Shared Angular service with backend DTO/model interfaces and Auth API methods.
+- `src/app/app.config.ts` – Application providers (`provideRouter(routes)` and `provideHttpClient()`).
+- `src/app/app.routes.ts` – Initial application route definitions.
+- `src/app/app.component.html` – Root template containing `<router-outlet></router-outlet>`.
+- `src/app/login/` – Standalone login component stub (UI and logic to be implemented in Phase 12).
+- `src/app/customer-register/` – Standalone customer registration component stub (to be implemented in Phase 12).
+- `src/app/admin-register/` – Standalone admin registration component stub (to be implemented in Phase 12).
+- `src/styles.css` – Global base CSS styles.
+- `src/index.html` – Application HTML shell.
+
+## 4. Files Modified
+
+- `Fincore_Frontend/fincore-frontend/src/app/api.service.ts` – Added verified TypeScript interfaces (`Customer`, `AccountCreate`, `AccountCreateResponse`, `Account`, `AccountBalanceResponse`, `AccountStatusUpdate`, `DepositRequest`, `WithdrawalRequest`, `TransferRequest`, `TransactionActionResponse`, `Transaction`, `LedgerEntry`, `AdminDashboardStats`, and `ApiMessageResponse`) while keeping `apiUrl = 'http://localhost:5298'` and existing Auth methods.
+- `Fincore_Frontend/fincore-frontend/src/app/app.routes.ts` – Added routes for `''` (redirect to `login`), `'login'`, `'customer-register'`, `'admin-register'`, and `'**'` (redirect to `login`).
+- `Fincore_Frontend/fincore-frontend/src/styles.css` – Added pure CSS theme variables and base component utility classes.
+- `Fincore_Frontend/fincore-frontend/src/index.html` – Updated `<title>` to `Fincore – Digital Banking System`.
+
+## 5. APIs Integrated (HTTP Methods and Endpoint URLs)
+
+| Method | Endpoint URL | Service Method | Request Interface | Response Interface |
+|---|---|---|---|---|
+| POST | `http://localhost:5298/Auth/customerregister` | `registerCustomer(data)` | `CustomerRegister` | `CustomerRegisterResponse` |
+| POST | `http://localhost:5298/Auth/adminregister` | `registerAdmin(data)` | `AdminRegister` | `AdminRegisterResponse` |
+| POST | `http://localhost:5298/Auth/login` | `login(data)` | `Login` | `TokenResponse` |
+
+Endpoint methods for Customer, Account, Transaction, Ledger, and Admin modules will be added to `ApiService` as Phases 13–18 are implemented.
+
+## 6. Important Implementation Decisions
+
+- **Flat Standalone Component Structure**: Feature components are kept directly inside `src/app/` (`login`, `customer-register`, `admin-register`, etc.) using standalone components and template-driven forms (`FormsModule`), matching the project's simple coding structure.
+- **Backend Contract Alignment**: Every interface in `src/app/api.service.ts` was verified directly against the C# DTO and model classes (`CustomerRegisterDTO`, `AdminRegisterDTO`, `LoginDTO`, `TokenResponseDTO`, `Customerclss`, `AccountCreateDTO`, `Accountclss`, `AccountStatusDTO`, `DepositDTO`, `WithdrawalDTO`, `TransferDTO`, `Transactionclss`, `Ledgerclss`, `AdminDashboardDTO`).
+- **Backend Route Observations for Later Phases**:
+  - `CustomerController.cs` uses `[Route("customer")]` (`GET /customer/getcustomer/{id}`).
+  - `AdminController.cs` defines `UpdateAccountStatus` with `[HttpPut]` and query parameter `account_id` (`PUT /Admin?account_id={account_id}`), without a `updatestatus/{account_id}` route attribute.
+- **No Backend Changes**: Per project requirements, the ASP.NET Core Web API project in `Fincore/` was left unmodified.
+
+## 7. Testing Performed and Actual Results
+
+- Executed `npx ng build` inside `Fincore_Frontend/fincore-frontend`.
+- **Result**: Build succeeded with exit code `0` (`Application bundle generation complete. [9.296 seconds]`), generating `dist/fincore-frontend` (`main` 198.75 kB, `polyfills` 34.59 kB, `styles` 2.29 kB; total 235.63 kB raw).
+- UI workflows and live HTTP calls are pending Phase 12 implementation.
+
+## 8. Errors Encountered and Pending Notes
+
+- **CORS Configuration Note**: Inspection of `Fincore/Fincore/Program.cs` showed that `AddCors` / `UseCors` for `http://localhost:4200` is not configured in the backend. Since the backend project is kept unmodified, either backend CORS for `http://localhost:4200` or an Angular dev-server proxy (`proxy.conf.json`) will need to be decided before live browser API testing in Phase 12.
+- No Angular build or TypeScript compilation errors occurred.
+
+## 9. Pending Tasks
+
+1. Decide on CORS handling (backend `Program.cs` CORS vs. Angular `proxy.conf.json`) before live browser testing in Phase 12.
+2. Implement Phase 12 (Customer Registration, Admin Registration, Login UI, validation, JWT storage, and role-based redirection).
+3. Implement Phases 13–19 (Customer Dashboard, Account Management, Transactions, History & Ledger, Admin Dashboard, Admin Management, JWT interceptor, route guards, and end-to-end integration testing).
