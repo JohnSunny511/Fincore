@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 const apiUrl = 'http://localhost:5298';
@@ -157,6 +157,13 @@ export class ApiService {
 
   constructor(private http: HttpClient) {}
 
+  private getAuthHeaders(): HttpHeaders {
+    const token = localStorage.getItem('token') || '';
+    return new HttpHeaders({
+      Authorization: `Bearer ${token}`
+    });
+  }
+
   // Customer Registration
   registerCustomer(data: CustomerRegister): Observable<CustomerRegisterResponse> {
     return this.http.post<CustomerRegisterResponse>(
@@ -175,6 +182,14 @@ export class ApiService {
   login(data: Login): Observable<TokenResponse> {
     return this.http.post<TokenResponse>(
       `${apiUrl}/Auth/login`, data
+    );
+  }
+
+  // Get Customer Profile
+  getCustomer(id: number): Observable<Customer> {
+    return this.http.get<Customer>(
+      `${apiUrl}/customer/getcustomer/${id}`,
+      { headers: this.getAuthHeaders() }
     );
   }
 }

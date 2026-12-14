@@ -1856,3 +1856,70 @@ Implement the Authentication Module for the Fincore Digital Banking System, incl
 
 1. Test Customer Registration, Admin Registration, and Login live in the browser (`ng serve` at `http://localhost:4200`) against the running ASP.NET Core Web API (`http://localhost:5298`) after enabling CORS in `Program.cs`.
 2. Proceed to **Phase 13 – Customer Dashboard and Profile** (`GET /customer/getcustomer/{id}`).
+
+
+
+---
+
+
+Phase 13 – Customer Dashboard and Profile
+
+**Technology:** Angular 19.2.27 · Standalone Components · HttpClient · HttpHeaders · RouterModule · CSS
+
+## 1. Phase Objective
+
+Implement the Customer Dashboard and Profile view for authenticated customers, displaying a welcome banner, customer profile details fetched from the backend API, summary cards, banking operations navigation, and logout support.
+
+## 2. Features Implemented
+
+- **Customer Dashboard (`CustomerDashboardComponent`)**:
+  - Generated using Angular CLI (`ng generate component customer-dashboard`).
+  - Loads the logged-in customer's profile on `ngOnInit()` using `reg_id` stored in `localStorage`.
+  - Displays a welcome banner with the customer's name and Customer ID.
+  - Displays customer profile details (`customer_id`, `customer_name`, `age`, `email`, `phone`, `address`) in a clean table layout.
+  - Displays dashboard summary cards and banking operations overview sections (ready for Phases 14–16 links).
+  - Includes a top navigation bar with a `Logout` button that clears `localStorage` and navigates back to `/login`.
+- **Authenticated API Call (`ApiService`)**:
+  - Added `getAuthHeaders()` helper to attach `Authorization: Bearer <token>` from `localStorage`.
+  - Added `getCustomer(id: number)` calling `GET /customer/getcustomer/{id}`.
+- **Routing (`app.routes.ts`)**:
+  - Added route `{ path: 'customer-dashboard', component: CustomerDashboardComponent }`, enabling `LoginComponent` to automatically redirect Customer logins to `/customer-dashboard`.
+
+## 3. Files and Components Created
+
+- `Fincore_Frontend/fincore-frontend/src/app/customer-dashboard/customer-dashboard.component.ts`
+- `Fincore_Frontend/fincore-frontend/src/app/customer-dashboard/customer-dashboard.component.html`
+- `Fincore_Frontend/fincore-frontend/src/app/customer-dashboard/customer-dashboard.component.css`
+- `Fincore_Frontend/fincore-frontend/src/app/customer-dashboard/customer-dashboard.component.spec.ts`
+
+## 4. Files Modified
+
+- `Fincore_Frontend/fincore-frontend/src/app/api.service.ts` – Added `HttpHeaders`, `getAuthHeaders()`, and `getCustomer(id: number)`.
+- `Fincore_Frontend/fincore-frontend/src/app/app.routes.ts` – Added `customer-dashboard` route.
+
+## 5. APIs Integrated (HTTP Methods and Endpoint URLs)
+
+| Method | Endpoint URL | Service Method | Component |
+|---|---|---|---|
+| GET | `http://localhost:5298/customer/getcustomer/{id}` | `getCustomer(id)` | `CustomerDashboardComponent` |
+
+## 6. Important Implementation Decisions
+
+- **Simple Trainer Pattern**: `CustomerDashboardComponent` uses a straightforward `customerData` object, `ngOnInit()`, `.subscribe({ next, error })`, and simple template interpolation without unnecessary client-side state complexity.
+- **Bearer Token Header**: Because `CustomerController` is protected with `[Authorize(Roles = "Customer")]`, `ApiService` attaches `Authorization: Bearer <token>` via `HttpHeaders` so profile requests succeed directly after login.
+- **Route Parameter vs. Session ID**: Customer logins redirect straight to `/customer-dashboard` and read `reg_id` from `localStorage`, relying on the backend JWT `reg_id` claim verification.
+
+## 7. Testing Performed and Actual Results
+
+- Executed `npx ng build` inside `Fincore_Frontend/fincore-frontend`.
+- **Result**: Build exited with code `0` (`Application bundle generation complete. [5.353 seconds]`, `main` 294.55 kB, total 331.43 kB raw).
+- Live browser verification with a logged-in Customer account against `http://localhost:5298` is ready to test via `ng serve`.
+
+## 8. Errors Encountered and Solutions
+
+- No build or compilation errors occurred.
+
+## 9. Pending Tasks
+
+1. Verify Customer login → `/customer-dashboard` profile display in the browser (`ng serve`).
+2. Proceed to **Phase 14 – Account Management** (`createaccount`, `getcustomeraccounts`, `getaccountdetails`, `getaccountbalance`).

@@ -1,0 +1,105 @@
+<div class="dashboard-shell">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">Fincore Digital Banking</div>
+      <nav class="nav-links">
+        <a routerLink="/customer-dashboard" class="active">Dashboard</a>
+        <span class="nav-upcoming" title="Available in Phase 14">Accounts</span>
+        <span class="nav-upcoming" title="Available in Phase 15">Transactions</span>
+        <span class="nav-upcoming" title="Available in Phase 16">History &amp; Ledger</span>
+        <button type="button" class="btn-logout" (click)="logout()">Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <div *ngIf="errorMessage" class="alert-error">
+      {{ errorMessage }}
+    </div>
+
+    <section class="welcome-banner card" *ngIf="customerData.customer_id !== 0">
+      <div>
+        <h1>Welcome, {{ customerData.customer_name }}</h1>
+        <p>Manage your Fincore profile, bank accounts, and daily transactions.</p>
+      </div>
+      <div class="customer-badge">
+        Customer ID #{{ customerData.customer_id }}
+      </div>
+    </section>
+
+    <section class="summary-grid" *ngIf="customerData.customer_id !== 0">
+      <div class="card summary-card">
+        <span class="summary-label">Customer Profile</span>
+        <strong class="summary-value">{{ customerData.customer_name }}</strong>
+        <span class="summary-sub">{{ customerData.email }}</span>
+      </div>
+
+      <div class="card summary-card">
+        <span class="summary-label">Portal Role</span>
+        <strong class="summary-value">{{ role || 'Customer' }}</strong>
+        <span class="summary-sub">Authenticated via JWT</span>
+      </div>
+
+      <div class="card summary-card">
+        <span class="summary-label">Account Overview</span>
+        <strong class="summary-value">Ready</strong>
+        <span class="summary-sub">Account list &amp; balances connect in Phase 14</span>
+      </div>
+    </section>
+
+    <section class="content-grid" *ngIf="customerData.customer_id !== 0">
+      <div class="card">
+        <h2>Customer Profile Information</h2>
+        <table class="data-table">
+          <tr>
+            <th>Field</th>
+            <th>Details</th>
+          </tr>
+          <tr>
+            <td><strong>Customer ID</strong></td>
+            <td>{{ customerData.customer_id }}</td>
+          </tr>
+          <tr>
+            <td><strong>Full Name</strong></td>
+            <td>{{ customerData.customer_name }}</td>
+          </tr>
+          <tr>
+            <td><strong>Age</strong></td>
+            <td>{{ customerData.age }}</td>
+          </tr>
+          <tr>
+            <td><strong>Email</strong></td>
+            <td>{{ customerData.email }}</td>
+          </tr>
+          <tr>
+            <td><strong>Phone</strong></td>
+            <td>{{ customerData.phone }}</td>
+          </tr>
+          <tr>
+            <td><strong>Address</strong></td>
+            <td>{{ customerData.address }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Banking Operations</h2>
+        <p class="ops-note">Quick access to customer banking features:</p>
+        <div class="ops-list">
+          <div class="ops-item">
+            <strong>Account Management</strong>
+            <span>Create bank accounts, view balances &amp; account status (Phase 14)</span>
+          </div>
+          <div class="ops-item">
+            <strong>Banking Transactions</strong>
+            <span>Deposit, withdraw, and transfer funds (Phase 15)</span>
+          </div>
+          <div class="ops-item">
+            <strong>Transaction History &amp; Ledger</strong>
+            <span>View account transactions and debit/credit ledger entries (Phase 16)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
